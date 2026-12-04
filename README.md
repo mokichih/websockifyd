@@ -108,9 +108,9 @@ That means:
     source_port = "9901" # correct
     source_port = 9901 # incorrect
 
-    --daemon = true # correct
-    --daemon = "true" # incorrect
-    --daemon = false # incorrect
+    daemon = true # correct
+    daemon = "true" # incorrect
+    daemon = false # incorrect
 
 Especially, specifying `boolean false` as a value is incorrect as shown above. You cannot "cancel out" previous `--xxx = true` by `--xxx = false`.
 
