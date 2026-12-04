@@ -1,14 +1,26 @@
 #!/bin/python3
 
+import os
+import sys
 import tomllib
 
 PROGRAM_NAME = "websockifyd"
+WEBSOCKIFY_PATH = "/bin/websockify"
 
 # modes
 MODE_NORMAL = 0
 MODE_WRAP = 1
 
-# positional arguments
+# Parses command line arguments.
+
+if len(sys.argv) != 2:
+    print(f"{PROGRAM_NAME}: Usage: {sys.argv[0]} config")
+    exit(1)
+
+config_file_path = sys.argv[1]
+
+# Parses positional arguments from config file.
+
 mode = None
 source_addr = None
 source_port = None
@@ -16,10 +28,8 @@ target_addr = None
 target_port = None
 wrap_command_line = None
 
-with open("instance1.toml", mode="rb") as f:
+with open(config_file_path, mode="rb") as f:
     config = tomllib.load(f)
-
-# Parses positional arguments.
 
 if "mode" in config:
     if type(config["mode"]) is not str:
@@ -77,22 +87,31 @@ if mode is None:
 
 # Checks if positional arguments are consistent.
 
-if mode == MODE_WRAP:
-    if wrap_command_line is None:
-        print(f"{PROGRAM_NAME}: wrap_command_line must be specified with wrap mode")
-        exit(1)
-
 if source_addr is not None and source_port is None:
-    print(f"{PROGRAM_NAME}: source_addr cannot be specified without source_port")
+    print(f"{PROGRAM_NAME}: source_addr must not be specified without source_port")
     exit(1)
 
 if target_addr is None and target_port is not None:
-    print(f"{PROGRAM_NAME}: target_port cannot be specified without target_addr")
+    print(f"{PROGRAM_NAME}: target_port must not be specified without target_addr")
     exit(1)
 
 if target_addr is not None and target_port is None:
-    print(f"{PROGRAM_NAME}: target_addr cannot be specified without target_port")
+    print(f"{PROGRAM_NAME}: target_addr must not be specified without target_port")
     exit(1)
+
+if mode == MODE_NORMAL:
+    if wrap_command_line is not None:
+        print(f"{PROGRAM_NAME}: wrap_command_line must not be specified with normal mode")
+        exit(1)
+
+if mode == MODE_WRAP:
+    if target_addr is not None:
+        print(f"{PROGRAM_NAME}: target_addr must not be specified with wrap mode")
+        exit(1)
+
+    if wrap_command_line is None:
+        print(f"{PROGRAM_NAME}: wrap_command_line must be specified with wrap mode")
+        exit(1)
 
 # Makes a command line which is passed to real websockify.
 
@@ -148,5 +167,6 @@ elif mode == MODE_WRAP:
     argv.append("--")
     argv.extend(wrap_command_line)
 
-for arg in argv:
-    print(arg)
+# Executes real websockify.
+
+os.execv(WEBSOCKIFY_PATH, [WEBSOCKIFY_PATH] + argv)
