@@ -1,144 +1,164 @@
-#!/bin/python3
+#!/usr/bin/env python3
 
 import os
 import sys
 import tomllib
 
 PROGRAM_NAME = "websockifyd"
-WEBSOCKIFY_PATH = "/bin/websockify"
+DEFAULT_WEBSOCKIFY_PATH = "/usr/bin/websockify"
 
 # modes
+
 MODE_NORMAL = 0
 MODE_WRAP = 1
 
-# Parses command line arguments.
+# Exception: OSError, tomllib.TOMLDecodeError
 
-if len(sys.argv) != 2:
-    print(f"{PROGRAM_NAME}: Usage: {sys.argv[0]} CONFIG_FILE")
-    exit(1)
+def load_config_file(path):
+    with open(path, mode="rb") as f:
+        config = tomllib.load(f)
 
-config_file_path = sys.argv[1]
+    return config
 
-# Opens config file.
+# Exception: not thrown
 
-with open(config_file_path, mode="rb") as f:
-    config = tomllib.load(f)
+def validate_config_schema(config):
+    SCHEMA_CONFIG = {
+            "mode": str,
+            "source_addr": str,
+            "source_port": str,
+            "target_addr": str,
+            "target_port": str,
+            "wrap_command_line": list,
+            "options": dict
+            }
 
-# Validates config file schema.
+    SCHEMA_MODE = ["normal", "wrap"]
 
-CONFIG_TYPES = {
-        "mode": str,
-        "source_addr": str,
-        "source_port": str,
-        "target_addr": str,
-        "target_port": str,
-        "wrap_command_line": list,
-        "options": dict
-        }
+    SCHEMA_WRAP_COMMAND_LINE_ELEMENT = str
 
-MODE_VALUE = ["normal", "wrap"]
+    SCHEMA_OPTIONS_VALUE = [str, bool]
 
-WRAP_COMMAND_LINE_ELEMENT_TYPE = str
+    for key, value in config.items():
+        if key not in SCHEMA_CONFIG:
+            return (1, f"Unknown key: {key} = {value}")
 
-OPTIONS_TYPE = [str, bool]
+        if type(value) is not SCHEMA_CONFIG[key]:
+            return (1, f"Unexpected value type: {key} = {value}")
 
-for key, value in config.items():
-    if key not in CONFIG_TYPES:
-        print(f"{PROGRAM_NAME}: Unknown key: {key} = {value}")
-        exit(1)
+    if "mode" in config:
+        if config["mode"].lower() not in SCHEMA_MODE:
+            m = config["mode"]
+            return (1, f"Unknown mode: mode = {m}")
 
-    if type(value) is not CONFIG_TYPES[key]:
-        print(f"{PROGRAM_NAME}: Unexpected value type: {key} = {value}")
-        exit(1)
+    if "wrap_command_line" in config:
+        for e in config["wrap_command_line"]:
+            if type(e) is not SCHEMA_WRAP_COMMAND_LINE_ELEMENT:
+                return (1, f"Unexpected value type: wrap_command_line = [..., {e}, ...]")
 
-if "mode" in config:
-    if config["mode"].lower() not in MODE_VALUE:
-        m = config["mode"]
-        print(f"{PROGRAM_NAME}: Unknown mode: mode = {m}")
-        exit(1)
+    if "options" in config:
+        for key, value in config["options"].items():
+            if type(value) not in SCHEMA_OPTIONS_VALUE:
+                return (1, f"Unexpected value type: options.{key} = {value}")
 
-if "wrap_command_line" in config:
-    for e in config["wrap_command_line"]:
-        if type(e) is not WRAP_COMMAND_LINE_ELEMENT_TYPE:
-            print(f"{PROGRAM_NAME}: Unexpected value type: wrap_command_line = [..., {e}, ...]")
-            exit(1)
+            if type(value) is bool and value is False:
+                return (1, f"Boolean value must be true: options.{key} = {value}")
 
-if "options" in config:
-    for key, value in config["options"].items():
-        if type(value) not in OPTIONS_TYPE:
-            print(f"{PROGRAM_NAME}: Unexpected value type: options.{key} = {value}")
-            exit(1)
+    return (0, None)
 
-        if type(value) is bool and value is False:
-            print(f"{PROGRAM_NAME}: Boolean value must be true: options.{key} = {value}")
-            exit(1)
+# internal representation
+# Invariant is as desribed in __validate_consistency(), plus type(self.options) is dict.
 
-# Sets default values for positional arguments.
+class IR:
+    def __init__(self):
+        self.reset()
 
-mode = MODE_NORMAL
-source_addr = None
-source_port = None
-target_addr = None
-target_port = None
-wrap_command_line = None
+    # Reset to consistent IR.
+    # To call this method, IR consistency is not needed.
 
-# Parses positional arguments from config file.
+    def reset(self):
+        self.mode = MODE_NORMAL
+        self.source_addr = None
+        self.source_port = ""
+        self.target_addr = ""
+        self.target_port = ""
+        self.wrap_command_line = None
+        self.options = {}
 
-if "mode" in config:
-    if config["mode"].lower() == "normal":
-        mode = MODE_NORMAL
-    elif config["mode"].lower() == "wrap":
-        mode = MODE_WRAP
+    def __set_default_values(self):
+        self.mode = MODE_NORMAL
+        self.source_addr = None
+        self.source_port = None
+        self.target_addr = None
+        self.target_port = None
+        self.wrap_command_line = None
+        self.options = {}
 
-if "source_addr" in config:
-    source_addr = config["source_addr"]
+    def __parse_config(self, config):
+        if "mode" in config:
+            if config["mode"].lower() == "normal":
+                self.mode = MODE_NORMAL
+            elif config["mode"].lower() == "wrap":
+                self.mode = MODE_WRAP
 
-if "source_port" in config:
-    source_port = config["source_port"]
+        if "source_addr" in config:
+            self.source_addr = config["source_addr"]
 
-if "target_addr" in config:
-    target_addr = config["target_addr"]
+        if "source_port" in config:
+            self.source_port = config["source_port"]
 
-if "target_port" in config:
-    target_port = config["target_port"]
+        if "target_addr" in config:
+            self.target_addr = config["target_addr"]
 
-if "wrap_command_line" in config:
-    wrap_command_line = config["wrap_command_line"]
+        if "target_port" in config:
+            self.target_port = config["target_port"]
 
-# Checks if positional arguments are consistent.
+        if "wrap_command_line" in config:
+            self.wrap_command_line = config["wrap_command_line"].copy()
 
-if source_addr is not None and source_port is None:
-    print(f"{PROGRAM_NAME}: source_addr must not be specified without source_port")
-    exit(1)
+        if "options" in config:
+            self.options = config["options"].copy()
 
-if target_addr is None and target_port is not None:
-    print(f"{PROGRAM_NAME}: target_port must not be specified without target_addr")
-    exit(1)
+    def __validate_consistency(self):
+        if self.source_addr is not None and self.source_port is None:
+            return (1, "source_addr must not be specified without source_port")
 
-if target_addr is not None and target_port is None:
-    print(f"{PROGRAM_NAME}: target_addr must not be specified without target_port")
-    exit(1)
+        if self.target_addr is None and self.target_port is not None:
+            return (1, "target_port must not be specified without target_addr")
 
-if mode == MODE_NORMAL:
-    if wrap_command_line is not None:
-        print(f"{PROGRAM_NAME}: wrap_command_line must not be specified in normal mode")
-        exit(1)
+        if self.target_addr is not None and self.target_port is None:
+            return (1, "target_addr must not be specified without target_port")
 
-if mode == MODE_WRAP:
-    if target_addr is not None:
-        print(f"{PROGRAM_NAME}: target_addr must not be specified in wrap mode")
-        exit(1)
+        if self.mode == MODE_NORMAL:
+            if self.wrap_command_line is not None:
+                return (1, "wrap_command_line must not be specified in normal mode")
 
-    if wrap_command_line is None:
-        print(f"{PROGRAM_NAME}: wrap_command_line must be specified in wrap mode")
-        exit(1)
+        if self.mode == MODE_WRAP:
+            if self.target_addr is not None:
+                return (1, "target_addr must not be specified in wrap mode")
 
-# Makes an arugment list which is passed to websockify.
+            if self.wrap_command_line is None:
+                return (1, "wrap_command_line must be specified in wrap mode")
 
-argv = []
+        return (0, None)
 
-if "options" in config:
-    for key, value in config["options"].items():
+    # Build IR from config.
+    # To call this method, IR consistency is not needed.
+    # On failure, IR consistency is not guaranteed.
+
+    def build(self, config):
+        self.__set_default_values()
+
+        self.__parse_config(config)
+
+        return self.__validate_consistency()
+
+# Exception: not thrown
+
+def make_argument_list(ir):
+    argv = []
+
+    for key, value in ir.options.items():
         if len(key) == 1:
             kk = "-" + key
         else:
@@ -151,30 +171,74 @@ if "options" in config:
         elif type(value) is bool:
             argv.append(kk)
 
-if source_addr is not None and source_port is not None:
-    source = source_addr + ":" + source_port
-elif source_addr is None and source_port is not None:
-    source = source_port
-else:
-    source = None
+    if ir.source_addr is not None and ir.source_port is not None:
+        source = ir.source_addr + ":" + ir.source_port
+    elif ir.source_addr is None and ir.source_port is not None:
+        source = ir.source_port
+    else:
+        source = None
 
-if target_addr is not None:
-    target = target_addr + ":" + target_port
-else:
-    target = None
+    if ir.target_addr is not None:
+        target = ir.target_addr + ":" + ir.target_port
+    else:
+        target = None
 
-if mode == MODE_NORMAL:
-    if source is not None:
-        argv.append(source)
-    if target is not None:
-        argv.append(target)
+    if ir.mode == MODE_NORMAL:
+        if source is not None:
+            argv.append(source)
+        if target is not None:
+            argv.append(target)
 
-elif mode == MODE_WRAP:
-    if source is not None:
-        argv.append(source)
-    argv.append("--")
-    argv.extend(wrap_command_line)
+    elif ir.mode == MODE_WRAP:
+        if source is not None:
+            argv.append(source)
+        argv.append("--")
+        argv.extend(ir.wrap_command_line)
 
-# Executes websockify with the arguments.
+    return argv
 
-os.execv(WEBSOCKIFY_PATH, [WEBSOCKIFY_PATH] + argv)
+# Exception: OSError
+
+def execute_websockify(path, argv):
+    os.execv(path, [path] + argv)
+
+def main():
+    if len(sys.argv) != 2:
+        print(f"{PROGRAM_NAME}: Usage: {sys.argv[0]} CONFIG_FILE", file=sys.stderr)
+        exit(1)
+
+    config_file_path = sys.argv[1]
+
+    # Not implemented
+    websockify_path = DEFAULT_WEBSOCKIFY_PATH
+
+    try:
+        config = load_config_file(config_file_path)
+    except OSError as e:
+        print(f"{PROGRAM_NAME}: loading config file: {e}", file=sys.stderr)
+        exit(1)
+    except tomllib.TOMLDecodeError as e:
+        print(f"{PROGRAM_NAME}: loading config file: {e}", file=sys.stderr)
+        exit(1)
+
+    (code, message) = validate_config_schema(config)
+    if (code):
+        print(f"{PROGRAM_NAME}: config schema validation: {message}", file=sys.stderr)
+        exit(1)
+
+    ir = IR()
+    (code, message) = ir.build(config)
+    if (code):
+        print(f"{PROGRAM_NAME}: IR build: {message}", file=sys.stderr)
+        exit(1)
+
+    argv = make_argument_list(ir)
+
+    try:
+        execute_websockify(websockify_path, argv)
+    except OSError as e:
+        print(f"{PROGRAM_NAME}: executing websockify: {e}", file=sys.stderr)
+        exit(1)
+
+if __name__ == "__main__":
+    main()
