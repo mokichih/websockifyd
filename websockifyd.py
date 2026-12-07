@@ -39,7 +39,7 @@ class WebsockifyCommandLine:
             return (1, "target_port must not be specified without target_addr")
             
         if self.wrap_command_line is not None and self.target_addr is not None:
-            return (1, "target_addr must not be specified with wrap_command_line")
+            return (1, "target_addr and wrap_command_line must be mutually exclusive")
 
         return (0, None)
 
@@ -67,22 +67,19 @@ class WebsockifyCommandLine:
         else:
             source = None
 
+        if source is not None:
+            argv.append(source)
+
         if self.target_addr is not None:
             target = self.target_addr + ":" + self.target_port
-        else:
-            target = None
-
-        if self.wrap_command_line is None:
-            if source is not None:
-                argv.append(source)
-            if target is not None:
-                argv.append(target)
+            argv.append(target)
 
         elif self.wrap_command_line is not None:
-            if source is not None:
-                argv.append(source)
             argv.append("--")
             argv.extend(self.wrap_command_line)
+
+        else:
+            pass
 
         return argv
 
