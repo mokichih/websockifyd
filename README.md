@@ -1,6 +1,6 @@
 # websockifyd
 
-websockifyd is a thin, customizable wrapper of websockify, that enables running multiple instances of websockify through systemd with static config files.
+websockifyd is a thin, configurable wrapper for websockify, that enables running multiple instances of websockify through systemd with static config files.
 
 ## Getting started
 
@@ -47,14 +47,13 @@ can be specified in config file as follows:
     target_addr = "127.0.0.1"
     target_port = "5901"
 
-Using WRAP_COMMAND_LINE is a bit tricky. You need to specify `mode = "wrap"` and desired `wrap_command_line`:
+To use WRAP_COMMAND_LINE, specify your desired `wrap_command_line`:
 
-    mode = "wrap"
     source_addr = "127.0.0.1"
     source_port = "9901"
     wrap_command_line = ["vncserver", "-geometry", "1024x768", ":1"]
 
-As usual, `source_addr` can be ommited:
+As usual, `source_addr` can be omitted:
 
     source_port = "9901"
     target_addr = "127.0.0.1"
@@ -82,7 +81,7 @@ To specify these options in websockifyd, use `[options]`:
 
 Any websockify command line options (except five positional arguments, described above) can be specified in `[options]` table.
 
-Key name is determined by removing preceding `--` or `-`:
+Key names are determined by removing preceding `--` or `-`:
 
 | Upstream | websockifyd |
 | --- | --- |
@@ -112,35 +111,13 @@ That means:
     daemon = "true" # incorrect
     daemon = false # incorrect
 
-Especially, specifying `boolean false` as a value is incorrect as shown above. You cannot "cancel out" previous `--xxx = true` by `--xxx = false`.
+Especially, specifying `boolean false` as a value is incorrect as shown above. You cannot "cancel out" previous `xxx = true` by `xxx = false`.
 
 ### A few exceptions
 
 `boolean true` and `string` is the golden rule, but one exception, `wrap_command_line` accepts `list of string`:
 
-    mode = "wrap"
     source_addr = "127.0.0.1"
     source_port = "9901"
     wrap_command_line = ["vncserver", "-geometry", "1024x768", ":1"]
 
-### Specifying mode explicitly
-
-Upstream websockify provides two modes of operation:
-
-    websockify [options] [source_addr:]source_port target_addr:target_port
-    websockify [options] [source_addr:]source_port -- WRAP_COMMAND_LINE
-
-The first listens on `source_port` and connects to `target_addr:target_port`. This is `normal` mode in websockifyd.
-
-    mode = "normal"
-    source_port = "9901"
-    target_addr = "127.0.0.1"
-    target_port = "5901"
-
-The second wraps the specified program and proxies between this program and `source_port`. This is `wrap` mode in websockifyd.
-
-    mode = "wrap"
-    source_port = "9901"
-    wrap_command_line = ["vncserver", "-geometry", "1024x768", ":1"]
-
-`normal` mode is the default. So you can omit `mode = "normal"`.
