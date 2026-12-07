@@ -50,7 +50,7 @@ can be specified in config file as follows:
 To use WRAP_COMMAND_LINE, specify your desired `wrap_command_line`:
 
     source_addr = "127.0.0.1"
-    source_port = "9901"
+    source_port = "5901"
     wrap_command_line = ["vncserver", "-geometry", "1024x768", ":1"]
 
 As usual, `source_addr` can be omitted:
@@ -118,6 +118,6 @@ Especially, specifying `boolean false` as a value is incorrect as shown above. Y
 `boolean true` and `string` is the golden rule, but one exception, `wrap_command_line` accepts `list of string`:
 
     source_addr = "127.0.0.1"
-    source_port = "9901"
+    source_port = "5901"
     wrap_command_line = ["vncserver", "-geometry", "1024x768", ":1"]
 
