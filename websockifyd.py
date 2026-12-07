@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 
+import argparse
 import os
 import sys
 import tomllib
@@ -137,19 +138,22 @@ def parse_toml_config(config, command_line):
 def execute_websockify(path, argv):
     os.execv(path, [path] + argv)
 
+def dry_run_websockify(path, argv):
+    print([path] + argv)
+
 def main():
-    if len(sys.argv) == 2:
-        config_file_path = sys.argv[1]
-        websockify_path = DEFAULT_WEBSOCKIFY_PATH
-    elif len(sys.argv) == 3:
-        config_file_path = sys.argv[1]
-        websockify_path = sys.argv[2]
-    else:
-        print(f"{PROGRAM_NAME}: Usage: {sys.argv[0]} config_file [websockify_binary]", file=sys.stderr)
-        sys.exit(1)
+    arg_parser = argparse.ArgumentParser(prog=PROGRAM_NAME, allow_abbrev=False)
+
+    arg_parser.add_argument("--parse-only", action="store_true", help="only parse config file, and exit")
+    arg_parser.add_argument("--validate-only", action="store_true", help="only parse config file, validate command line, and exit")
+    arg_parser.add_argument("--dry-run", action="store_true", help="show constructed command line instead of executing websockify")
+    arg_parser.add_argument("--websockify-path", action="store", default=DEFAULT_WEBSOCKIFY_PATH, help="path of websockify binary")
+    arg_parser.add_argument("config_file", action="store", help="path of config file")
+
+    args = arg_parser.parse_args()
 
     try:
-        config = load_toml_config_file(config_file_path)
+        config = load_toml_config_file(args.config_file)
     except OSError as e:
         print(f"{PROGRAM_NAME}: loading TOML config file: {e}", file=sys.stderr)
         sys.exit(1)
@@ -164,18 +168,29 @@ def main():
         print(f"{PROGRAM_NAME}: parsing TOML config: {message}", file=sys.stderr)
         sys.exit(1)
 
+    if args.parse_only:
+        sys.exit(0)
+
     (code, message) = command_line.validate()
     if code:
         print(f"{PROGRAM_NAME}: command line validation: {message}", file=sys.stderr)
         sys.exit(1)
 
+    if args.validate_only:
+        sys.exit(0)
+
     argv = command_line.make_argument_list()
 
-    try:
-        execute_websockify(websockify_path, argv)
-    except OSError as e:
-        print(f"{PROGRAM_NAME}: websockify execution: {e}", file=sys.stderr)
-        sys.exit(1)
+    if args.dry_run:
+        dry_run_websockify(args.websockify_path, argv)
+    else:
+        try:
+            execute_websockify(args.websockify_path, argv)
+        except OSError as e:
+            print(f"{PROGRAM_NAME}: websockify execution: {e}", file=sys.stderr)
+            sys.exit(1)
+
+    sys.exit(0)
 
 if __name__ == "__main__":
     main()
