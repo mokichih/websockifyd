@@ -1,0 +1,10 @@
+[Unit]
+Description=Websockifyd Instance %i
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=/usr/local/bin/websockifyd /etc/websockifyd/%i.toml
+
+[Install]
+WantedBy=multi-user.target
