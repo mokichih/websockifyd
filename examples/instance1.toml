@@ -1,0 +1,19 @@
+source_addr = "127.0.0.1"
+# source_addr = "::1"
+source_port = "9999"
+# source_port = 9999
+
+target_addr = "35.200.77.218"
+target_port = "5555"
+
+# wrap_command_line = ["/usr/bin/httpd", "-DFOO"]
+# wrap_command_line = []
+
+[options]
+# D = true
+# lucky = false
+# web = "/var/www/novnc"
+verbose = true
+# hi = 30
+# "" = "hoge"
+# help = false
