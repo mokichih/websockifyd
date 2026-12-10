@@ -1,5 +1,9 @@
 #!/usr/bin/python3
 
+# Copyright (c) 2026 Mokichi Hanano
+#
+# Distributed under the 3-Clause BSD License.
+
 import argparse
 import os
 import sys
