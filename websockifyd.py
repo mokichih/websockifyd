@@ -113,24 +113,24 @@ def parse_toml_config(config, command_line):
                 return (1, f"wrap_command_line must be array: {key} = {value}")
             for e in value:
                 if type(e) is not str:
-                    return (1, f"wrap_command_line's element must be string: wrap_command_line = [..., {e}, ...]")
+                    return (1, f"Each element of wrap_command_line must be string: wrap_command_line = [..., {e}, ...]")
             command_line.wrap_command_line = value.copy()
         elif key == "options":
             cl_options = {}
             if type(value) is not dict:
-                return (1, f"options is reserved for [options]: {key} = {value}")
+                return (1, f"options is reserved for [options] table: {key} = {value}")
             for k, v in value.items():
                 if type(v) is str:
                     cl_options[k] = v
                 elif type(v) is bool:
                     if v is False:
-                        return (1, f"Boolean option must not be false: [options].{k} = {v}")
+                        return (1, f"Boolean option value must not be false: [options].{k} = {v}")
                     cl_options[k] = None
                 else:
-                    return (1, f"Option must be string or boolean true: [options].{k} = {v}")
+                    return (1, f"Option value must be string or boolean true: [options].{k} = {v}")
             command_line.options = cl_options
         else:
-            return (1, f"Unknown option: {key} = {value}")
+            return (1, f"Unknown key: {key} = {value}")
 
     return (0, None)
 
